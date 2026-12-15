@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Air</title>
+    <meta name="description" content="The air quality where you are, drawn as haze over the hills: clear air is crisp and far-seeing, smoke closes in and turns the sun red, and a plain warning comes up when the air gets unhealthy. Pick any place in the world or follow your location; tap for the reading, the last day and the forecast.">
+    <meta name="theme-color" content="#cfdbe6">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Air">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <style>
+        @font-face {
+            font-family: 'Rug Pull';
+            src: url('fonts/TAYRugPull.otf') format('opentype');
+            font-display: swap;
+        }
+
+        @font-face {
+            font-family: 'Lumios Typewriter';
+            src: url('fonts/LumiosTypewriter-Old.ttf') format('truetype');
+            font-display: swap;
+        }
+
+        :root {
+            --ink: #2b3440;
+            --soft: #4f5c6c;
+            --paper: #f6f8fa;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            background: #cfdbe6;
+        }
+
+        body {
+            font-family: 'Lumios Typewriter', Georgia, serif;
+            color: var(--ink);
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* Dark sky (night, dusk, heavy smoke): light words */
+        body.night {
+            --ink: #f1ece6;
+            --soft: #c9c2bb;
+        }
+
+        canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .reading {
+            position: fixed;
+            top: calc(26px + env(safe-area-inset-top));
+            left: calc(24px + env(safe-area-inset-left));
+            right: calc(24px + env(safe-area-inset-right));
+            pointer-events: none;
+            transition: opacity 1.2s ease;
+            text-shadow: 0 0 18px rgba(255, 255, 255, 0.25);
+        }
+
+        body.night .reading {
+            text-shadow: 0 0 18px rgba(0, 0, 0, 0.35);
+        }
+
+        .station {
+            pointer-events: auto;
+            display: inline-block;
+            font-size: 15px;
+            letter-spacing: 0.02em;
+            color: var(--soft);
+            background: none;
+            border: 0;
+            font-family: inherit;
+            padding: 6px 0;
+            cursor: pointer;
+            text-shadow: inherit;
+        }
+
+        .station::after {
+            content: ' ›';
+            opacity: 0.6;
+        }
+
+        .aqi {
+            font-family: 'Rug Pull', Georgia, serif;
+            font-weight: normal;
+            font-size: clamp(64px, 22vw, 120px);
+            line-height: 0.95;
+            margin-top: 2px;
+            pointer-events: auto;
+            cursor: pointer;
+            display: inline-block;
+        }
+
+        .aqi small {
+            font-size: 0.28em;
+            margin-left: 0.14em;
+            color: var(--soft);
+        }
+
+        .cat {
+            margin-top: 4px;
+            font-family: 'Rug Pull', Georgia, serif;
+            font-size: 24px;
+            line-height: 1.15;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .cat i {
+            flex: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
+        }
+
+        .note {
+            margin-top: 10px;
+            font-size: 15px;
+            line-height: 1.45;
+            color: var(--soft);
+            max-width: 23em;
+            text-wrap: pretty;
+        }
+
+        .source {
+            margin-top: 8px;
+            font-size: 12.5px;
+            line-height: 1.4;
+            color: var(--soft);
+            opacity: 0.85;
+            max-width: 26em;
+        }
+
+        .loading .reading, .loading .alert {
+            opacity: 0;
+        }
+
+        /* The warning, from unhealthy for sensitive groups up */
+        .alert {
+            position: fixed;
+            left: calc(16px + env(safe-area-inset-left));
+            right: calc(16px + env(safe-area-inset-right));
+            bottom: calc(18px + env(safe-area-inset-bottom));
+            max-width: 560px;
+            margin: 0 auto;
+            padding: 13px 16px 14px;
+            border-radius: 14px;
+            font-size: 15px;
+            line-height: 1.4;
+            color: #fff;
+            background: #d8352a;
+            box-shadow: 0 6px 28px rgba(40, 10, 10, 0.35);
+            transform: translateY(calc(100% + 40px));
+            opacity: 0;
+            visibility: hidden;
+            transition: transform 0.6s ease, opacity 0.8s ease, visibility 0s linear 0.8s;
+            cursor: pointer;
+            z-index: 3;
+        }
+
+        .alert.show {
+            transform: none;
+            opacity: 1;
+            visibility: visible;
+            transition: transform 0.6s ease, opacity 0.8s ease;
+        }
+
+        .alert b {
+            display: block;
+            font-family: 'Rug Pull', Georgia, serif;
+            font-weight: normal;
+            font-size: 21px;
+            margin-bottom: 3px;
+            letter-spacing: 0.01em;
+        }
+
+        .alert.amber {
+            background: #f0a23a;
+            color: #2e1d08;
+        }
+
+        .alert.red { background: #cf2e26; }
+        .alert.deep { background: #a21f3c; }
+        .alert.maroon { background: #6e1222; }
+
+        /* A red glow at the screen's edges when the air is very unhealthy or worse */
+        .edge {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 2s ease;
+            z-index: 2;
+        }
+
+        .edge.on {
+            opacity: 1;
+            box-shadow: inset 0 0 48px 4px rgba(205, 40, 30, 0.42);
+        }
+
+        .edge.on.pulse {
+            animation: pulse 4.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: inset 0 0 40px 2px rgba(205, 40, 30, 0.36); }
+            50% { box-shadow: inset 0 0 72px 8px rgba(205, 40, 30, 0.6); }
+        }
+
+        /* Sheets: the place picker and the details */
+        .sheet {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            max-height: 86vh;
+            max-height: 86dvh;
+            background: var(--paper);
+            color: #2b3440;
+            border-radius: 18px 18px 0 0;
+            box-shadow: 0 -8px 40px rgba(20, 30, 45, 0.18);
+            transform: translateY(105%);
+            transition: transform 0.35s ease;
+            display: flex;
+            flex-direction: column;
+            padding-bottom: env(safe-area-inset-bottom);
+            z-index: 5;
+            max-width: 640px;
+            margin: 0 auto;
+            text-shadow: none;
+        }
+
+        .sheet.open {
+            transform: none;
+        }
+
+        .sheet-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 16px 18px 10px;
+        }
+
+        .sheet-head h2 {
+            flex: 1;
+            font-family: 'Rug Pull', Georgia, serif;
+            font-weight: normal;
+            font-size: 24px;
+            color: #2b3440;
+        }
+
+        .close {
+            border: 0;
+            background: none;
+            font: inherit;
+            font-size: 15px;
+            color: #5b6878;
+            padding: 10px 4px 10px 12px;
+            cursor: pointer;
+        }
+
+        .sheet-body {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 0 18px 22px;
+            -webkit-user-select: text;
+            user-select: text;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 8px;
+            padding: 0 18px 10px;
+        }
+
+        .search-row input {
+            flex: 1;
+            min-width: 0;
+            font: inherit;
+            font-size: 16px;
+            padding: 10px 12px;
+            border: 1px solid #c9d2dc;
+            border-radius: 10px;
+            background: #fff;
+            color: #2b3440;
+        }
+
+        .btn {
+            font: inherit;
+            font-size: 15px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid #c9d2dc;
+            background: #fff;
+            color: #2b3440;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .list button {
+            display: flex;
+            width: 100%;
+            align-items: baseline;
+            gap: 10px;
+            text-align: left;
+            font: inherit;
+            font-size: 16px;
+            color: #2b3440;
+            background: none;
+            border: 0;
+            border-bottom: 1px solid #e3e8ee;
+            padding: 12px 2px;
+            cursor: pointer;
+        }
+
+        .list button.current {
+            font-weight: bold;
+        }
+
+        .list .name {
+            flex: 1;
+        }
+
+        .list .meta {
+            font-size: 13px;
+            color: #5b6878;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 50%;
+        }
+
+        .list .section {
+            margin: 0;
+            padding: 16px 2px 6px;
+            font-size: 13px;
+            letter-spacing: 0.04em;
+            color: #6a7684;
+            border-bottom: 1px solid #e3e8ee;
+        }
+
+        .hint {
+            font-size: 13px;
+            color: #5b6878;
+            padding: 10px 2px;
+        }
+
+        .meaning {
+            font-size: 15px;
+            line-height: 1.45;
+            margin-bottom: 16px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: #eef1f4;
+            border-left: 5px solid #5aa34a;
+        }
+
+        .facts {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 8px 16px;
+            font-size: 15px;
+            margin-bottom: 18px;
+        }
+
+        .facts dt {
+            color: #5b6878;
+        }
+
+        .facts dd {
+            text-align: right;
+        }
+
+        .chart {
+            width: 100%;
+            height: 180px;
+            display: block;
+            margin: 4px 0 6px;
+        }
+
+        .key {
+            font-size: 13px;
+            color: #5b6878;
+            margin-bottom: 18px;
+        }
+
+        .key span {
+            display: inline-block;
+            width: 18px;
+            height: 0;
+            vertical-align: middle;
+            margin: 0 5px 0 0;
+        }
+
+        .scale {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 6px 10px;
+            font-size: 13px;
+            color: #4b5664;
+            margin-bottom: 18px;
+            align-items: baseline;
+        }
+
+        .scale i {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+
+        .scale .now {
+            font-weight: bold;
+            color: #2b3440;
+        }
+
+        .about {
+            font-size: 13px;
+            line-height: 1.5;
+            color: #5b6878;
+            margin-bottom: 16px;
+        }
+
+        .about a {
+            color: inherit;
+        }
+
+        .sheet-foot {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .scrim {
+            position: fixed;
+            inset: 0;
+            background: rgba(20, 30, 45, 0.18);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+            z-index: 4;
+        }
+
+        .scrim.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .sheet, .scrim, .reading, .alert { transition: none; }
+            .edge.on.pulse { animation: none; }
+        }
+    </style>
+</head>
+<body class="loading">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div class="edge" id="edge"></div>
+
+    <div class="reading" id="reading">
+        <button class="station" id="placeBtn" aria-label="Change place">Air</button>
+        <div><div class="aqi" id="aqi" aria-live="polite"></div></div>
+        <div class="cat" id="cat"></div>
+        <p class="note" id="note"></p>
+        <p class="source" id="source"></p>
+    </div>
+
+    <div class="alert" id="alert" role="alert"></div>
+
+    <div class="scrim" id="scrim"></div>
+
+    <section class="sheet" id="picker" aria-label="Choose a place">
+        <div class="sheet-head">
+            <h2>Places</h2>
+            <button class="close" data-close>Done</button>
+        </div>
+        <div class="search-row">
+            <input id="search" type="search" placeholder="A town, city or place" autocomplete="off" spellcheck="false">
+            <button class="btn" id="nearMe">Where I am</button>
+        </div>
+        <div class="sheet-body">
+            <div class="list" id="list"></div>
+        </div>
+    </section>
+
+    <section class="sheet" id="details" aria-label="Details">
+        <div class="sheet-head">
+            <h2 id="detailTitle">Details</h2>
+            <button class="close" data-close>Done</button>
+        </div>
+        <div class="sheet-body">
+            <p class="meaning" id="meaning"></p>
+            <dl class="facts" id="facts"></dl>
+            <svg class="chart" id="chart" role="img" aria-label="Air quality over the last day and the next few days"></svg>
+            <p class="key" id="key"></p>
+            <div class="scale" id="scale"></div>
+            <p class="about" id="about"></p>
+            <div class="sheet-foot">
+                <button class="btn" id="changePlace">Change place</button>
+                <button class="btn" id="refresh">Check for new data</button>
+            </div>
+        </div>
+    </section>
+
+<script>
+{
+    // ---------- sources ----------
+    // Open-Meteo: the CAMS air quality model, worldwide, hourly, with a forecast. No key, answers browsers directly.
+    const MODEL_API = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+    const WEATHER_API = 'https://api.open-meteo.com/v1/forecast';
+    const GEO_API = 'https://geocoding-api.open-meteo.com/v1/search';
+    // EPA AirNow: measured hourly readings at monitoring sites in the US and parts of Canada and Mexico,
+    // last 24 hours, from EPA's public ArcGIS feature service (no key)
+    const AIRNOW_API = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/ArcGIS/rest/services/Air_Now_Monitor_Data_Public/FeatureServer/0/query';
+    // Names for "where I am", from OpenStreetMap through Photon
+    const REVERSE_API = 'https://photon.komoot.io/reverse';
+
+    const DEFAULT_PLACE = { name: 'Medford', where: 'Oregon', lat: 42.3265, lon: -122.8756, elevation: 425, country: 'US' };
+
+    const $ = id => document.getElementById(id);
+    const canvas = $('scene');
+    const ctx = canvas.getContext('2d');
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const params = new URLSearchParams(location.search);
+    const imperial = /^en-(US|LR|MM)$/i.test(navigator.language || 'en-US');
+
+    // ---------- small helpers ----------
+
+    const store = {
+        get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } },
+        set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* full or blocked: carry on */ } }
+    };
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smooth = t => t * t * (3 - 2 * t);
+
+    function kmBetween(a, b) {
+        const r = Math.PI / 180;
+        const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+        return 6371 * 2 * Math.asin(Math.sqrt(h));
+    }
+
+    function distanceWords(km) {
+        if (imperial) { const mi = km / 1.609; return mi < 1 ? 'under a mile' : `${Math.round(mi)} mi`; }
+        return km < 1 ? 'under 1 km' : `${Math.round(km)} km`;
+    }
+
+    async function getJSON(url, what) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 20000);
+        try {
+            const res = await fetch(url, { signal: ctrl.signal });
+            if (!res.ok) throw new Error(`${what || 'The data server'} answered ${res.status}`);
+            return await res.json();
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    // Colors as [r, g, b]
+    const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+    const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    const rgb = (c, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
+    const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+    const luma = c => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+
+    // Seeded random, so each place keeps its own hills
+    function rng(seed) {
+        let a = seed >>> 0;
+        return () => {
+            a = (a + 0x6D2B79F5) >>> 0;
+            let t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    // ---------- the air quality index ----------
+
+    // US AQI categories, with EPA's colors toned down a little for the dot
+    const CATS = [
+        { max: 50, name: 'Good', dot: '#58a64a', short: 'good' },
+        { max: 100, name: 'Moderate', dot: '#e3c62c', short: 'moderate' },
+        { max: 150, name: 'Unhealthy for sensitive groups', dot: '#ee8424', short: 'unhealthy for sensitive groups' },
+        { max: 200, name: 'Unhealthy', dot: '#dc3328', short: 'unhealthy' },
+        { max: 300, name: 'Very unhealthy', dot: '#8f3f97', short: 'very unhealthy' },
+        { max: Infinity, name: 'Hazardous', dot: '#7e0023', short: 'hazardous' }
+    ];
+    const catIndex = aqi => CATS.findIndex(c => aqi <= c.max);
+
+    // What it means for being outside, after AirNow's guidance
+    const MEANING = [
+        'A good day to be outside.',
+        'Fine for most people. If you’re unusually sensitive to air, take long or hard efforts outside a little easier.',
+        'People with asthma, heart or lung conditions, older adults, children and teens: take it easier outside, with more breaks. Everyone else is fine.',
+        'Everyone: cut back on long or hard time outside. People in sensitive groups: avoid it, and move activities indoors.',
+        'Everyone: avoid long or hard time outside. People in sensitive groups: stay indoors with the windows shut, and run an air filter if you have one.',
+        'Stay indoors with the windows and doors shut, and run an air filter if you have one. Everyone should avoid time outside.'
+    ];
+
+    // A little shorter, for the warning at the bottom of the screen
+    const WARNING = [
+        null, null,
+        'Sensitive groups: take it easier outside.',
+        'Everyone: cut back on time outside.',
+        'Avoid time outside. Stay in with the windows shut.',
+        'Stay indoors. Shut the windows and doors.'
+    ];
+
+    // How thick the air looks: 0 clear to 1 hazardous
+    function thickness(aqi) {
+        const pts = [[0, 0], [50, 0.1], [100, 0.28], [150, 0.5], [200, 0.68], [300, 0.86], [500, 1]];
+        if (aqi >= 500) return 1;
+        for (let i = 1; i < pts.length; i++) {
+            if (aqi <= pts[i][0]) {
+                const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+                return lerp(y0, y1, (aqi - x0) / (x1 - x0));
+            }
+        }
+        return 1;
+    }
+
+    // The color of the haze: a pale clear blue, a warm dust, then smoke, rust, and a deep red-brown
+    function hazeColor(aqi) {
+        const pts = [[0, '#dfe7ef'], [50, '#e7e1d2'], [100, '#dfc79f'], [150, '#d29a62'], [200, '#ad7550'], [300, '#81503c'], [500, '#4e3229']];
+        if (aqi >= 500) return hex(pts[pts.length - 1][1]);
+        for (let i = 1; i < pts.length; i++) {
+            if (aqi <= pts[i][0]) return mix(hex(pts[i - 1][1]), hex(pts[i][1]), (aqi - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]));
+        }
+        return hex(pts[0][1]);
+    }
+
+    // ---------- the sun ----------
+
+    // Altitude and azimuth (degrees from north) of the sun at a place and time
+    function sunAt(date, lat, lon) {
+        const r = Math.PI / 180;
+        const d = date.getTime() / 86400000 + 2440587.5 - 2451545.0;
+        const g = (357.529 + 0.98560028 * d) * r;
+        const q = 280.459 + 0.98564736 * d;
+        const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * r;
+        const e = (23.439 - 0.00000036 * d) * r;
+        const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+        const dec = Math.asin(Math.sin(e) * Math.sin(L));
+        const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+        const H = ((gmst * 15 + lon) * r) - ra;
+        const la = lat * r;
+        const alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+        const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(la) - Math.tan(dec) * Math.cos(la));
+        return { alt: alt / r, az: ((az / r) + 180 + 360) % 360 };
+    }
+
+    // The view looks toward the equator: south in the north, north in the south, so the sun crosses the screen
+    const facing = () => (place && place.lat < 0) ? 0 : 180;
+    const relAngle = az => ((az - facing() + 540) % 360) - 180;
+
+    // Sky colors by the sun's height
+    const SKY = [
+        [-90, '#0d1320', '#1c2434'],
+        [-14, '#0f1626', '#232c40'],
+        [-7, '#1e2943', '#4a4a68'],
+        [-2, '#3b4b72', '#d9a38e'],
+        [3, '#6782a8', '#efcaa6'],
+        [12, '#88a9cb', '#e6edf2'],
+        [90, '#79a2cb', '#e4edf5']
+    ];
+
+    function skyFor(alt) {
+        let i = 1;
+        while (i < SKY.length - 1 && alt > SKY[i][0]) i++;
+        const a = SKY[i - 1], b = SKY[i];
+        const t = clamp((alt - a[0]) / (b[0] - a[0]), 0, 1);
+        return { top: mix(hex(a[1]), hex(b[1]), t), bottom: mix(hex(a[2]), hex(b[2]), t) };
+    }
+
+    // ---------- the data ----------
+
+    let place = null;      // { name, where, lat, lon, elevation, country, here }
+    let model = null;      // Open-Meteo answer, trimmed
+    let airnow = null;     // { pm, ozone, series } from the nearest monitors, or null
+    let wind = null;       // { speed (km/h), from (deg) }
+    let reading = null;    // what's drawn
+
+    const placeKey = p => `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
+
+    async function loadModel(p) {
+        const vars = 'us_aqi,us_aqi_pm2_5,us_aqi_pm10,us_aqi_ozone,us_aqi_nitrogen_dioxide,pm2_5,pm10,ozone,nitrogen_dioxide,dust,european_aqi,uv_index';
+        const url = `${MODEL_API}?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&current=${vars}&hourly=us_aqi,pm2_5&past_days=1&forecast_days=4&timezone=auto&timeformat=unixtime`;
+        const raw = await getJSON(url, 'The air model');
+        const h = raw.hourly || {};
+        return {
+            offset: raw.utc_offset_seconds || 0,
+            tz: raw.timezone_abbreviation || '',
+            current: raw.current || {},
+            hourly: (h.time || []).map((t, i) => ({ t, aqi: h.us_aqi ? h.us_aqi[i] : null, pm: h.pm2_5 ? h.pm2_5[i] : null })).filter(x => x.aqi != null),
+            at: Date.now()
+        };
+    }
+
+    async function loadWind(p) {
+        const raw = await getJSON(`${WEATHER_API}?latitude=${p.lat.toFixed(3)}&longitude=${p.lon.toFixed(3)}&current=wind_speed_10m,wind_direction_10m&timezone=auto`, 'The weather server');
+        const c = raw.current || {};
+        return c.wind_speed_10m == null ? null : { speed: c.wind_speed_10m, from: c.wind_direction_10m || 0, elevation: raw.elevation };
+    }
+
+    // AirNow covers the US, Canada and parts of Mexico
+    const inAirNow = p => p.lat > 14 && p.lat < 72 && p.lon > -170 && p.lon < -50;
+
+    async function loadAirNow(p) {
+        if (!inAirNow(p)) return null;
+        const dLat = 0.6, dLon = 0.6 / Math.max(0.2, Math.cos(p.lat * Math.PI / 180));
+        const q = new URLSearchParams({
+            where: "Status='Active' AND (PM_AQI_SORT >= 0 OR OZONE_AQI_SORT >= 0)",
+            geometry: [p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat].map(v => v.toFixed(3)).join(','),
+            geometryType: 'esriGeometryEnvelope',
+            inSR: '4326',
+            spatialRel: 'esriSpatialRelIntersects',
+            outFields: 'AQSID,SiteName,Latitude,Longitude,ValidTime,PM25,PM_AQI,PM25_AQI,OZONE,OZONE_AQI,MonitorType,DataSource,GMTOffset',
+            returnGeometry: 'false',
+            orderByFields: 'ValidTime DESC',
+            resultRecordCount: '4000',
+            f: 'json'
+        });
+        const raw = await getJSON(`${AIRNOW_API}?${q}`, 'AirNow');
+        if (raw.error) throw new Error('AirNow: ' + (raw.error.message || 'error'));
+        return pickMonitors(p, (raw.features || []).map(f => f.attributes));
+    }
+
+    // The nearest monitor with a recent particle reading, and the nearest with a recent ozone reading
+    function pickMonitors(p, rows) {
+        const sites = new Map();
+        for (const r of rows) {
+            if (r.Latitude == null || r.ValidTime == null) continue;
+            let s = sites.get(r.AQSID);
+            if (!s) {
+                s = { id: r.AQSID, name: tidyName(r.SiteName), lat: r.Latitude, lon: r.Longitude, type: r.MonitorType, source: r.DataSource, offset: (r.GMTOffset || 0) * 3600, km: kmBetween(p, { lat: r.Latitude, lon: r.Longitude }), hours: [] };
+                sites.set(r.AQSID, s);
+            }
+            const pm = r.PM_AQI != null && r.PM_AQI >= 0 ? r.PM_AQI : (r.PM25_AQI != null && r.PM25_AQI >= 0 ? r.PM25_AQI : null);
+            const oz = r.OZONE_AQI != null && r.OZONE_AQI >= 0 ? r.OZONE_AQI : null;
+            s.hours.push({ t: r.ValidTime / 1000, pm, pm25: r.PM25 != null && r.PM25 >= 0 ? r.PM25 : null, oz, ozone: r.OZONE });
+        }
+        const fresh = Date.now() / 1000 - 4 * 3600;
+        const nearest = (key, maxKm) => {
+            let best = null;
+            for (const s of sites.values()) {
+                if (s.km > maxKm) continue;
+                const latest = s.hours.filter(h => h[key] != null).sort((a, b) => b.t - a.t)[0];
+                if (!latest || latest.t < fresh) continue;
+                if (!best || s.km < best.site.km) best = { site: s, latest };
+            }
+            return best;
+        };
+        const pm = nearest('pm', 50);
+        const ozone = nearest('oz', 50);
+        if (!pm && !ozone) return { none: true, at: Date.now() };
+        // Hour by hour over the last day: the higher of the two
+        const byHour = new Map();
+        for (const [best, key] of [[pm, 'pm'], [ozone, 'oz']]) {
+            if (!best) continue;
+            for (const h of best.site.hours) {
+                if (h[key] == null) continue;
+                byHour.set(h.t, Math.max(byHour.get(h.t) || 0, h[key]));
+            }
+        }
+        const series = [...byHour].map(([t, aqi]) => ({ t, aqi })).sort((a, b) => a.t - b.t);
+        const strip = b => b && { name: b.site.name, km: b.site.km, type: b.site.type, source: b.site.source, offset: b.site.offset, t: b.latest.t, aqi: b.latest.pm != null && b === pm ? b.latest.pm : b.latest.oz, pm25: b.latest.pm25, ozone: b.latest.ozone };
+        return { pm: strip(pm), ozone: strip(ozone), series, at: Date.now() };
+    }
+
+    // Monitor names come in capitals, sometimes with a trailing dash
+    function tidyName(s) {
+        s = String(s || 'a monitor').replace(/[\s-]+$/, '').trim();
+        if (s === s.toUpperCase()) s = s.toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase()).replace(/\b(Pm|Ii|Iii|Nw|Ne|Sw|Se|Us|Hwy|Epa)\b/g, m => m.toUpperCase());
+        return s;
+    }
+
+    // Put the pieces together: measured where a monitor is close, the model everywhere else
+    function buildReading() {
+        if (!model && !airnow) return null;
+        const c = (model && model.current) || {};
+        let aqi = null, how = 'model', driver = null;
+        const m = airnow && !airnow.none ? airnow : null;
+        if (m) {
+            const a = m.pm ? m.pm.aqi : -1, b = m.ozone ? m.ozone.aqi : -1;
+            aqi = Math.max(a, b);
+            driver = a >= b ? 'pm' : 'ozone';
+            how = 'measured';
+        } else if (c.us_aqi != null) {
+            aqi = c.us_aqi;
+            const parts = { pm: Math.max(c.us_aqi_pm2_5 || 0, c.us_aqi_pm10 || 0), ozone: c.us_aqi_ozone || 0, no2: c.us_aqi_nitrogen_dioxide || 0 };
+            driver = Object.entries(parts).sort((x, y) => y[1] - x[1])[0][0];
+        }
+        if (aqi == null || aqi < 0) return null;
+        aqi = Math.round(aqi);
+        const pm25 = m && m.pm && m.pm.pm25 != null ? m.pm.pm25 : (c.pm2_5 != null ? c.pm2_5 : null);
+        return { aqi, cat: catIndex(aqi), how, driver, pm25, measured: m, model: c.us_aqi != null ? Math.round(c.us_aqi) : null };
+    }
+
+    // ---------- words ----------
+
+    function localDate(t) { return new Date((t + (model ? model.offset : (reading && reading.measured && reading.measured.pm ? reading.measured.pm.offset : 0))) * 1000); }
+
+    function clock(t) {
+        const d = localDate(t);
+        return d.toLocaleTimeString(imperial ? 'en-US' : undefined, { hour: 'numeric', minute: d.getUTCMinutes() ? '2-digit' : undefined, timeZone: 'UTC' }).replace(':00', '').replace(' AM', ' am').replace(' PM', ' pm');
+    }
+
+    function whenWords(t) {
+        const now = Date.now() / 1000;
+        const off = model ? model.offset : 0;
+        const days = Math.floor((t + off) / 86400) - Math.floor((now + off) / 86400);
+        const h = localDate(t).getUTCHours();
+        if (t - now < 9 * 3600 && days <= 1) return `around ${clock(t)}${days === 1 ? ' tomorrow' : ''}`;
+        const part = h < 5 ? 'before dawn' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night';
+        if (days === 0) return part === 'night' ? 'tonight' : part === 'before dawn' ? 'before dawn' : `this ${part}`;
+        const day = days === 1 ? 'tomorrow' : localDate(t).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+        return part === 'before dawn' ? `${day} before dawn` : `${day} ${part}`;
+    }
+
+    // The model's forecast, nudged toward what the monitor measures now (the nudge fades over a day),
+    // since the model can miss local smoke
+    function forecastHours() {
+        if (!model || !model.hourly.length) return [];
+        const now = Date.now() / 1000;
+        let ratio = 1;
+        if (reading && reading.how === 'measured' && reading.model > 5) ratio = clamp(reading.aqi / reading.model, 0.4, 4);
+        return model.hourly.filter(h => h.t > now).map(h => ({ t: h.t, aqi: h.aqi * (1 + (ratio - 1) * Math.exp(-(h.t - now) / 43200)) }));
+    }
+
+    function outlook() {
+        const f = forecastHours();
+        if (!f.length || !reading) return '';
+        const cur = reading.cat;
+        // Easing: the first time it stays a category better for three hours
+        if (cur >= 2) {
+            for (let i = 0; i + 2 < f.length; i++) {
+                const c = Math.max(catIndex(f[i].aqi), catIndex(f[i + 1].aqi), catIndex(f[i + 2].aqi));
+                if (c < cur) return `The forecast has it easing to ${CATS[c].short} ${whenWords(f[i].t)}.`;
+            }
+            return 'The forecast shows no easing in the next few days.';
+        }
+        // Worsening: the first time it stays unhealthy for sensitive groups or worse for two hours
+        for (let i = 0; i + 1 < f.length; i++) {
+            const c = Math.min(catIndex(f[i].aqi), catIndex(f[i + 1].aqi));
+            if (c >= 2) return `The forecast has it reaching ${CATS[c].short} ${whenWords(f[i].t)}.`;
+        }
+        const top = Math.max(...f.map(h => h.aqi));
+        if (cur === 0 && top <= 50) return 'Clean air in the forecast for the next few days.';
+        if (cur === 1 && top <= 50) return 'The forecast has it clearing to good.';
+        return '';
+    }
+
+    function sourceWords(r) {
+        if (r.how === 'measured') {
+            const m = r.measured, b = r.driver === 'ozone' ? m.ozone : m.pm;
+            const what = r.driver === 'ozone' ? 'Ozone measured' : 'Measured';
+            const temp = b.type && /temp/i.test(b.type) ? ' (a temporary smoke monitor)' : '';
+            return `${what} at ${b.name}${temp}, ${distanceWords(b.km)} away, ${clock(b.t)}.`;
+        }
+        if (airnow && airnow.none) return `Estimated from the CAMS air model. No monitor reporting within ${imperial ? '30 miles' : '50 km'}.`;
+        return 'Estimated from the CAMS air model.';
+    }
+
+    function renderText() {
+        $('placeBtn').textContent = place ? (place.here ? `${place.name} (where you are)` : place.name) : DEFAULT_PLACE.name;
+        const alert = $('alert');
+        const edge = $('edge');
+        if (!reading) { alert.classList.remove('show'); edge.className = 'edge'; return; }
+        const r = reading, cat = CATS[r.cat];
+        $('aqi').innerHTML = '';
+        const unit = document.createElement('small');
+        unit.textContent = 'AQI';
+        $('aqi').append(document.createTextNode(String(r.aqi)), unit);
+        $('cat').innerHTML = '';
+        const dot = document.createElement('i');
+        dot.style.background = cat.dot;
+        $('cat').append(dot, document.createTextNode(cat.name));
+        // The note says what it means when there's no warning box to say it
+        const parts = [];
+        if (r.cat < 2) parts.push(MEANING[r.cat]);
+        const o = outlook();
+        if (o) parts.push(o);
+        if (r.driver === 'ozone' && r.cat >= 1) parts.push('Mostly ozone, which tends to peak on sunny afternoons.');
+        $('note').textContent = parts.join(' ');
+        $('source').textContent = sourceWords(r);
+
+        // The warning: amber for sensitive groups, red from unhealthy, deeper at very unhealthy and hazardous
+        if (r.cat >= 2) {
+            alert.className = 'alert show ' + ['', '', 'amber', 'red', 'deep', 'maroon'][r.cat];
+            alert.innerHTML = '';
+            const b = document.createElement('b');
+            b.textContent = r.cat === 2 ? 'Unhealthy for sensitive groups' : r.cat === 5 ? 'Hazardous air' : `${cat.name} air`;
+            alert.append(b, document.createTextNode(WARNING[r.cat]));
+        } else {
+            alert.className = 'alert';
+        }
+        edge.className = 'edge' + (r.cat >= 4 ? ' on pulse' : r.cat === 3 ? ' on' : '');
+        edge.style.opacity = r.cat === 3 ? 0.55 : '';
+    }
+
+    // ---------- the picture ----------
+
+    let W = 0, H = 0, dpr = 1;
+    let scene = null;           // the still parts, drawn once per change
+    let look = null;            // colors and amounts the moving parts share
+    const motes = [];
+    const wisps = [];
+    let wispSprite = null;
+
+    function computeLook() {
+        const now = new Date();
+        const p = place || DEFAULT_PLACE;
+        const sun = sunAt(now, p.lat, p.lon);
+        const aqi = reading ? reading.aqi : 15;
+        const f = thickness(aqi);
+        const base = skyFor(sun.alt);
+        const light = clamp((sun.alt + 12) / 22, 0.08, 1);
+        const haze = hazeColor(aqi);
+        const lit = shade(haze, lerp(0.16, 1, light));
+        // The haze tints the whole sky, most of all near the horizon
+        const top = mix(base.top, shade(lit, 0.82), clamp(f * 0.95, 0, 0.93));
+        const bottom = mix(base.bottom, lit, clamp(0.12 + f * 1.05, 0, 0.97));
+        return { sun, aqi, f, light, haze, lit, top, bottom, night: sun.alt < -6 };
+    }
+
+    function ridge(rand, layer) {
+        const waves = [];
+        for (let i = 0; i < 5; i++) waves.push({ f: (0.6 + rand() * 1.4) * (i + 1) * (layer.rough || 1), a: 1 / (i + 1.2) ** 1.25, p: rand() * Math.PI * 2 });
+        const sum = waves.reduce((s, w) => s + w.a, 0);
+        return x => {
+            let y = 0;
+            for (const w of waves) y += w.a * Math.sin((x / 400) * w.f + w.p);
+            return y / sum;
+        };
+    }
+
+    function drawScene() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        scene = document.createElement('canvas');
+        scene.width = canvas.width;
+        scene.height = canvas.height;
+        const g = scene.getContext('2d');
+        g.scale(dpr, dpr);
+
+        const L = look = computeLook();
+        const p = place || DEFAULT_PLACE;
+        document.body.classList.toggle('night', luma(mix(L.top, L.bottom, 0.25)) < 0.5);
+        document.querySelector('meta[name="theme-color"]').content = rgb(L.top);
+
+        // Sky
+        const grad = g.createLinearGradient(0, 0, 0, H * 0.78);
+        grad.addColorStop(0, rgb(L.top));
+        grad.addColorStop(1, rgb(L.bottom));
+        g.fillStyle = grad;
+        g.fillRect(0, 0, W, H);
+
+        // Stars, fewer the thicker the air
+        if (L.sun.alt < -8) {
+            const rand = rng(7);
+            const dark = clamp((-L.sun.alt - 8) / 8, 0, 1);
+            const n = Math.round(150 * dark * (1 - L.f) ** 2.2 * Math.min(1, W / 500 + 0.4));
+            for (let i = 0; i < n; i++) {
+                const y = rand() * H * 0.55;
+                const a = (0.25 + rand() * 0.6) * (1 - y / (H * 0.62)) * (1 - L.f);
+                g.fillStyle = `rgba(255,252,240,${a.toFixed(3)})`;
+                g.beginPath();
+                g.arc(rand() * W, y, 0.4 + rand() * 1.1, 0, Math.PI * 2);
+                g.fill();
+            }
+        }
+
+        // Hills: far ranges up to a near slope, each fainter with distance and with the haze
+        const elev = p.elevation != null ? p.elevation : (wind && wind.elevation) || 300;
+        const tall = clamp(0.55 + elev / 1400, 0.45, 1.5);
+        const rand = rng(Math.round((p.lat + 90) * 1000) * 7919 + Math.round((p.lon + 180) * 1000));
+        const layers = [
+            { dist: 1.0, y: 0.59, amp: 0.12 * tall, land: '#5f7894', rough: 0.8 },
+            { dist: 0.62, y: 0.645, amp: 0.085 * tall, land: '#5b735f', rough: 1 },
+            { dist: 0.36, y: 0.705, amp: 0.06 * tall, land: '#5e6e48', rough: 1.2 },
+            { dist: 0.14, y: 0.79, amp: 0.04, land: '#4b5737', rough: 1.4 }
+        ];
+        const k = 0.55 + 6.2 * L.f;          // how quickly distance fades into the air
+        const nightLand = hex('#141925');
+        const warm = clamp(1 - Math.abs(L.sun.alt - 2) / 9, 0, 1) * (1 - L.f * 0.6);
+
+        // The sun (or the smoke sun), drawn before the hills so it can set behind them
+        const sunY = H * 0.585 - (L.sun.alt / 62) * H * 0.5;
+        const sunX = W * (0.5 + relAngle(L.sun.az) / 230);
+        if (L.sun.alt > -2 && sunX > -60 && sunX < W + 60) drawSun(g, sunX, sunY, L);
+
+        const tops = [];
+        layers.forEach((layer, li) => {
+            const fn = ridge(rand, layer);
+            const baseY = H * layer.y, amp = H * layer.amp;
+            const topAt = x => baseY - amp * (0.55 + 0.45 * fn(x));
+            tops.push(topAt);
+            let land = mix(hex(layer.land), hex('#a0704a'), warm * 0.25);
+            land = mix(nightLand, land, clamp(L.light, 0, 1) ** 0.8);
+            const fade = 1 - Math.exp(-k * layer.dist);
+            const col = mix(land, L.bottom, clamp(fade, 0, li === 3 ? 0.8 : 0.985));
+            const path = new Path2D();
+            path.moveTo(0, H);
+            for (let x = 0; x <= W + 4; x += 4) path.lineTo(x, topAt(x));
+            path.lineTo(W, H);
+            path.closePath();
+            g.fillStyle = rgb(col);
+            g.fill(path);
+
+            // Trees along the nearest slopes
+            if (li >= 2) drawTrees(g, topAt, rand, li === 3 ? 1 : 0.55, rgb(shade(col, 0.88)), p);
+
+            // Haze pooled in the valley in front of this range
+            if (li < 3 && L.f > 0.02) {
+                const nextBase = H * layers[li + 1].y;
+                const vg = g.createLinearGradient(0, baseY - amp, 0, nextBase);
+                vg.addColorStop(0, rgb(L.bottom, 0));
+                vg.addColorStop(1, rgb(L.bottom, clamp(0.08 + L.f * 0.55, 0, 0.7)));
+                g.fillStyle = vg;
+                g.fillRect(0, baseY - amp, W, nextBase - baseY + amp);
+            }
+        });
+        landTopAt = x => tops[3](x);
+
+        // In thick smoke, a brown veil over everything, darkest at the top
+        if (L.f > 0.45) {
+            const vg = g.createLinearGradient(0, 0, 0, H);
+            const a = (L.f - 0.45) * 0.55;
+            vg.addColorStop(0, rgb(shade(L.haze, 0.45 * L.light + 0.1), a));
+            vg.addColorStop(1, rgb(shade(L.haze, 0.3), a * 0.6));
+            g.fillStyle = vg;
+            g.fillRect(0, 0, W, H);
+        }
+    }
+
+    let landTopAt = () => H;
+
+    function drawSun(g, x, y, L) {
+        const f = L.f;
+        // Clear air: a bright white sun with a wide glow. Smoke: no glow, a sharp orange then red disc.
+        const disc = f < 0.5 ? mix(hex('#fff7dc'), hex('#ffb24a'), f / 0.5) : mix(hex('#ff9a3a'), hex('#c8241c'), clamp((f - 0.5) / 0.4, 0, 1));
+        const low = clamp(1 - L.sun.alt / 12, 0, 1);
+        const sunC = mix(disc, hex('#ff8a4a'), low * 0.5 * (1 - f));
+        const glowR = lerp(130, 18, f) * (W < 500 ? 0.8 : 1);
+        const glowA = lerp(0.55, 0.12, f) * clamp((L.sun.alt + 2) / 6, 0, 1);
+        const rg = g.createRadialGradient(x, y, 4, x, y, glowR);
+        rg.addColorStop(0, rgb(mix(sunC, hex('#ffffff'), 0.4 * (1 - f)), glowA));
+        rg.addColorStop(1, rgb(sunC, 0));
+        g.fillStyle = rg;
+        g.beginPath();
+        g.arc(x, y, glowR, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = rgb(sunC, lerp(0.95, 0.9, f));
+        g.beginPath();
+        g.arc(x, y, 14 + f * 2, 0, Math.PI * 2);
+        g.fill();
+    }
+
+    function drawTrees(g, topAt, rand, scale, color, p) {
+        const conifer = Math.abs(p.lat) > 40 || (p.elevation || 0) > 900;
+        g.fillStyle = color;
+        let x = rand() * 40;
+        while (x < W) {
+            const grove = rand() < 0.35;
+            const n = grove ? 2 + Math.floor(rand() * 4) : 1;
+            for (let i = 0; i < n; i++) {
+                const tx = x + i * (6 + rand() * 7) * scale;
+                const y = topAt(tx) + 2;
+                const h = (10 + rand() * 12) * scale;
+                if (conifer && rand() < 0.8) {
+                    g.beginPath();
+                    g.moveTo(tx - h * 0.28, y);
+                    g.lineTo(tx, y - h * 1.25);
+                    g.lineTo(tx + h * 0.28, y);
+                    g.fill();
+                } else {
+                    g.beginPath();
+                    g.ellipse(tx, y - h * 0.45, h * 0.55, h * 0.42, 0, 0, Math.PI * 2);
+                    g.fill();
+                    g.fillRect(tx - 0.8, y - h * 0.2, 1.6, h * 0.2);
+                }
+            }
+            x += (grove ? 70 : 30) + rand() * 120;
+        }
+    }
+
+    // ---------- moving air: specks and drifting smoke ----------
+
+    // Screen drift in px per second, from the wind (the view faces the equator)
+    function drift() {
+        if (!wind) return { x: 6, y: 0 };
+        const toward = (wind.from + 180) * Math.PI / 180;
+        const right = (facing() + 90) * Math.PI / 180;
+        const s = clamp(wind.speed, 0, 60);
+        return { x: Math.cos(toward - right) * (4 + s * 1.6), y: 0 };
+    }
+
+    function seedAir() {
+        motes.length = 0;
+        wisps.length = 0;
+        if (!look || reduceMotion) return;
+        const pm = reading && reading.pm25 != null ? reading.pm25 : look.aqi / 3;
+        const n = Math.round(clamp(4 + pm * 1.5, 6, 220) * Math.min(1.2, W / 420));
+        for (let i = 0; i < n; i++) motes.push(newMote(true));
+        if (look.f > 0.22) {
+            if (!wispSprite) makeWispSprite();
+            const m = Math.round(4 + look.f * 9);
+            for (let i = 0; i < m; i++) wisps.push(newWisp(true));
+        }
+    }
+
+    function newMote(anywhere) {
+        const d = drift();
+        return {
+            x: anywhere ? Math.random() * W : (d.x >= 0 ? -5 : W + 5),
+            y: Math.random() * H * 0.9,
+            r: 0.4 + Math.random() * (look.f > 0.4 ? 2 : 1.1),
+            v: 0.6 + Math.random() * 0.8,
+            ph: Math.random() * 6.28
+        };
+    }
+
+    function newWisp(anywhere) {
+        const d = drift();
+        const w = (180 + Math.random() * 340) * Math.min(1.4, W / 420);
+        return {
+            x: anywhere ? Math.random() * (W + w) - w / 2 : (d.x >= 0 ? -w : W + w),
+            y: H * (0.3 + Math.random() * 0.45),
+            w, h: w * (0.18 + Math.random() * 0.14),
+            v: 0.5 + Math.random() * 0.7,
+            a: 0.5 + Math.random() * 0.5
+        };
+    }
+
+    function makeWispSprite() {
+        wispSprite = document.createElement('canvas');
+        wispSprite.width = 256;
+        wispSprite.height = 128;
+        const g = wispSprite.getContext('2d');
+        const rg = g.createRadialGradient(128, 64, 0, 128, 64, 128);
+        rg.addColorStop(0, 'rgba(255,255,255,0.9)');
+        rg.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+        rg.addColorStop(1, 'rgba(255,255,255,0)');
+        g.save();
+        g.scale(1, 0.5);
+        g.fillStyle = rg;
+        g.fillRect(0, 0, 256, 256);
+        g.restore();
+    }
+
+    let tintedWisp = null, tintedFor = '';
+    function wispTinted() {
+        const key = rgb(look.lit);
+        if (tintedFor === key && tintedWisp) return tintedWisp;
+        tintedWisp = document.createElement('canvas');
+        tintedWisp.width = 256;
+        tintedWisp.height = 128;
+        const g = tintedWisp.getContext('2d');
+        g.drawImage(wispSprite, 0, 0);
+        g.globalCompositeOperation = 'source-in';
+        g.fillStyle = rgb(mix(look.lit, look.bottom, 0.3));
+        g.fillRect(0, 0, 256, 128);
+        tintedFor = key;
+        return tintedWisp;
+    }
+
+    let last = 0, running = false, lastDraw = 0;
+    function frame(t) {
+        if (document.visibilityState !== 'visible') { running = false; return; }
+        requestAnimationFrame(frame);
+        // About 30 frames a second is plenty for drifting air, and kinder to the battery
+        if (t - lastDraw < 31) return;
+        const dt = Math.min(100, t - (last || t)) / 1000;
+        last = t;
+        lastDraw = t;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (scene) ctx.drawImage(scene, 0, 0);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const d = drift();
+
+        if (wisps.length) {
+            const img = wispTinted();
+            for (const w of wisps) {
+                w.x += d.x * w.v * dt * 0.8;
+                if ((d.x >= 0 && w.x > W + w.w) || (d.x < 0 && w.x < -w.w * 1.5)) Object.assign(w, newWisp(false));
+                ctx.globalAlpha = clamp((look.f - 0.18) * 0.5, 0, 0.42) * w.a;
+                ctx.drawImage(img, w.x - w.w / 2, w.y - w.h / 2, w.w, w.h);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        if (motes.length) {
+            const dark = look.f > 0.45;
+            ctx.fillStyle = dark ? rgb(shade(look.haze, 0.5 + 0.4 * look.light), 0.4) : (look.night ? 'rgba(235,240,255,0.22)' : `rgba(255,250,235,${(0.22 + look.f * 0.5).toFixed(2)})`);
+            for (const m of motes) {
+                m.ph += dt * 0.6;
+                m.x += (d.x * m.v + Math.sin(m.ph) * 4) * dt;
+                m.y += (Math.cos(m.ph * 0.7) * 3 + 1) * dt;
+                if (m.x < -10 || m.x > W + 10 || m.y > H) Object.assign(m, newMote(false));
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        if (visitor) drawVisitor(t);
+    }
+
+    function kick() {
+        last = 0;
+        if (running) return;
+        running = true;
+        requestAnimationFrame(frame);
+    }
+
+    function paint() {
+        drawScene();
+        seedAir();
+        if (reduceMotion) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(scene, 0, 0);
+            return;
+        }
+        kick();
+    }
+
+    // ---------- visitors: now and then a bird of the place (or, at night, an owl or bats) ----------
+
+    function regionOf(p) {
+        const { lat, lon } = p;
+        if (lat > 18.5 && lat < 22.5 && lon > -161 && lon < -154) return 'hawaii';
+        if (lon < -30) {
+            if (lat >= 55) return 'boreal';
+            if (lat >= 25) return lon < -100 ? 'westna' : 'eastna';
+            if (lat >= 8) return 'mexico';
+            return 'southam';
+        }
+        if (lon < 60) {
+            if (lat >= 36 && lon < 45) return lat > 62 ? 'northeur' : 'europe';
+            if (lat >= 55) return 'northeur';
+            return 'africa';
+        }
+        if (lat >= 55) return 'northasia';
+        if (lat < -10 && lon > 110 && lon < 160) return 'australia';
+        if (lat < -30 && lon >= 160) return 'nz';
+        if (lon < 92 && lat >= 5) return 'southasia';
+        if (lat >= 22) return 'eastasia';
+        return 'seasia';
+    }
+
+    const SPRING_FALL = [3, 4, 10, 11];
+    const SUMMER_N = [5, 6, 7, 8, 9];
+    const WINTER_N = [11, 12, 1, 2, 3];
+    const WARM_N = [4, 5, 6, 7, 8, 9, 10];
+    // kind: fly, glide (soars), flock (small birds together), vee (migrating, in a V), swift (fast, darting),
+    // owl (night glide), bat (night, fluttering). w: how often, relative. months: when (northern months for the north)
+    const VISITORS = [
+        // western North America
+        { name: 'American crow', kind: 'fly', where: ['westna', 'eastna'], w: 3, look: { len: 26, color: '#1e1f24', wing: '#1e1f24', tail: '#1e1f24', flap: 5 } },
+        { name: 'Common raven', kind: 'fly', where: ['westna', 'boreal', 'northeur', 'northasia'], w: 2, look: { len: 36, color: '#1d1e24', wing: '#1d1e24', tail: '#1d1e24', flap: 3.2, wedge: true } },
+        { name: 'Red-tailed hawk', kind: 'glide', where: ['westna', 'eastna', 'mexico'], w: 1.6, look: { len: 34, color: '#6b4a32', wing: '#5a3e2a', head: '#5a3e2a', tail: '#b2553a', flap: 2 } },
+        { name: 'Turkey vulture', kind: 'glide', where: ['westna', 'eastna', 'mexico', 'southam'], w: 1.6, months: [3, 4, 5, 6, 7, 8, 9, 10], look: { len: 40, color: '#2a2422', wing: '#3a3330', head: '#b0473f', tail: '#2a2422', flap: 1.4, wedge: true } },
+        { name: 'Canada geese', kind: 'vee', where: ['westna', 'eastna', 'boreal'], w: 2.2, months: SPRING_FALL, look: { len: 30, color: '#6f665c', wing: '#5a534b', head: '#18191b', tail: '#18191b', flap: 3.4 } },
+        { name: 'Sandhill cranes', kind: 'vee', where: ['westna', 'boreal'], w: 1.4, months: [3, 4, 9, 10, 11], look: { len: 38, color: '#8c8a88', wing: '#7a7672', head: '#b8413a', tail: '#6f6b67', flap: 2.4 } },
+        { name: 'Snow geese', kind: 'vee', where: ['westna', 'eastna'], w: 0.8, months: [2, 3, 11, 12], look: { len: 28, color: '#f4f4f0', wing: '#f0efea', tail: '#f4f4f0', flap: 3.4, tips: '#1d1d1f' } },
+        { name: 'Violet-green swallows', kind: 'swift', where: ['westna'], w: 1.6, months: [4, 5, 6, 7, 8, 9], look: { len: 12, color: '#3c6a5c', wing: '#2e3c4a', head: '#3c6a5c', tail: '#2e3c4a', flap: 14 } },
+        { name: 'Steller’s jay', kind: 'fly', where: ['westna'], w: 1.4, look: { len: 22, color: '#2b3e66', wing: '#26468a', head: '#1d2030', crest: true, tail: '#26468a', flap: 6 } },
+        { name: 'Acorn woodpecker', kind: 'fly', where: ['westna'], w: 0.9, look: { len: 17, color: '#1e1d22', wing: '#1e1d22', head: '#f2efe6', cap: '#b4322c', tail: '#1e1d22', flap: 9, patch: '#f2efe6' } },
+        { name: 'American robins', kind: 'flock', where: ['westna', 'eastna'], w: 1.4, months: WINTER_N, look: { len: 18, color: '#c65c2e', wing: '#4c4a49', head: '#2a2a2c', tail: '#2a2a2c', flap: 9 } },
+        { name: 'Bald eagle', kind: 'glide', where: ['westna', 'boreal', 'eastna'], w: 0.6, look: { len: 44, color: '#3a2a20', wing: '#33251c', head: '#f4f2ec', tail: '#f4f2ec', flap: 1.6 } },
+        // eastern North America
+        { name: 'Blue jay', kind: 'fly', where: ['eastna'], w: 1.6, look: { len: 21, color: '#4b7cc6', wing: '#3a6db8', head: '#5a8bd0', crest: true, tail: '#3a6db8', flap: 6 } },
+        { name: 'Chimney swifts', kind: 'swift', where: ['eastna'], w: 1.6, months: [5, 6, 7, 8, 9], look: { len: 11, color: '#3d3a36', wing: '#33302d', tail: '#3d3a36', flap: 16 } },
+        { name: 'Starlings', kind: 'flock', where: ['eastna', 'europe'], w: 1.4, months: [10, 11, 12, 1, 2], look: { len: 16, color: '#25252b', wing: '#2b2b33', tail: '#25252b', flap: 12 }, many: true },
+        // the north
+        { name: 'Snow buntings', kind: 'flock', where: ['boreal', 'northeur', 'northasia'], w: 1.4, months: [10, 11, 12, 1, 2, 3], look: { len: 13, color: '#f2f0ea', wing: '#2a2928', tail: '#2a2928', flap: 12 } },
+        { name: 'Whooper swans', kind: 'vee', where: ['northeur', 'northasia'], w: 1.2, months: [3, 4, 10, 11], look: { len: 40, color: '#f6f6f2', wing: '#f1f0ea', tail: '#f6f6f2', flap: 2.6 } },
+        // Mexico and Central America
+        { name: 'Great-tailed grackle', kind: 'fly', where: ['mexico'], w: 2, look: { len: 30, color: '#1b1b28', wing: '#1b1b28', tail: '#1b1b28', flap: 6 } },
+        { name: 'Black vultures', kind: 'glide', where: ['mexico', 'southam', 'eastna'], w: 1.4, look: { len: 36, color: '#1c1c1e', wing: '#1c1c1e', head: '#3a3a3a', tail: '#1c1c1e', flap: 2.4, tips: '#c9c7c2' } },
+        { name: 'White-winged doves', kind: 'flock', where: ['mexico'], w: 1.2, look: { len: 18, color: '#a29a8f', wing: '#8b847a', tail: '#8b847a', flap: 9, patch: '#f2f0ea' } },
+        // South America
+        { name: 'Blue-and-yellow macaws', kind: 'fly', where: ['southam'], w: 1.2, look: { len: 40, color: '#f0b62a', wing: '#2b74c9', head: '#2b74c9', tail: '#2b74c9', flap: 4 }, pair: true },
+        { name: 'Monk parakeets', kind: 'flock', where: ['southam'], w: 1.4, look: { len: 18, color: '#6ab34a', wing: '#4b9a3a', head: '#c9d3c6', tail: '#6ab34a', flap: 11 } },
+        { name: 'Southern caracara', kind: 'glide', where: ['southam'], w: 1, look: { len: 34, color: '#2a2622', wing: '#2a2622', head: '#f0ead8', cap: '#1d1a17', tail: '#f0ead8', flap: 2.4 } },
+        // Europe
+        { name: 'Carrion crow', kind: 'fly', where: ['europe'], w: 2.4, look: { len: 26, color: '#1e1f24', wing: '#1e1f24', tail: '#1e1f24', flap: 5 } },
+        { name: 'Common buzzard', kind: 'glide', where: ['europe', 'northeur'], w: 1.6, look: { len: 34, color: '#6a4d36', wing: '#5c432f', head: '#7a5c42', tail: '#8a6a50', flap: 2 } },
+        { name: 'Red kite', kind: 'glide', where: ['europe'], w: 1.2, look: { len: 38, color: '#a14a28', wing: '#8a3e22', head: '#c9c3b8', tail: '#c7562a', flap: 2, wedge: true } },
+        { name: 'Common swifts', kind: 'swift', where: ['europe', 'northeur', 'northasia'], w: 1.8, months: [5, 6, 7, 8], look: { len: 13, color: '#2a2826', wing: '#24221f', tail: '#2a2826', flap: 16 } },
+        { name: 'Barn swallows', kind: 'swift', where: ['europe', 'eastna', 'westna', 'eastasia'], w: 1.2, months: [4, 5, 6, 7, 8, 9], look: { len: 14, color: '#1f2c4f', wing: '#1c2747', head: '#a8432f', tail: '#1f2c4f', flap: 14 } },
+        { name: 'Common cranes', kind: 'vee', where: ['europe', 'northeur'], w: 1.4, months: [3, 4, 10, 11], look: { len: 38, color: '#8f9294', wing: '#2a2a2c', head: '#2a2a2c', tail: '#7f8183', flap: 2.4 } },
+        { name: 'Greylag geese', kind: 'vee', where: ['europe', 'northeur'], w: 1.4, months: [2, 3, 10, 11], look: { len: 30, color: '#7d766c', wing: '#6c655c', head: '#7d766c', tail: '#6c655c', flap: 3.4 } },
+        { name: 'Jackdaws', kind: 'flock', where: ['europe'], w: 1.2, look: { len: 20, color: '#26262c', wing: '#26262c', head: '#55565c', tail: '#26262c', flap: 7 } },
+        // Africa and the Middle East
+        { name: 'Pied crow', kind: 'fly', where: ['africa'], w: 2, look: { len: 28, color: '#1d1d22', wing: '#1d1d22', head: '#1d1d22', tail: '#1d1d22', flap: 5, patch: '#f2f0ea' } },
+        { name: 'Black kite', kind: 'glide', where: ['africa', 'southasia', 'eastasia', 'europe'], w: 1.8, look: { len: 34, color: '#4a382c', wing: '#3e2f25', head: '#7a6550', tail: '#4a382c', flap: 2.2 } },
+        { name: 'Hadada ibis', kind: 'fly', where: ['africa'], w: 1.4, look: { len: 34, color: '#5f5a4e', wing: '#4c5a3a', tail: '#5f5a4e', flap: 4 } },
+        { name: 'White storks', kind: 'vee', where: ['africa', 'europe'], w: 1, months: [2, 3, 8, 9, 10], look: { len: 40, color: '#f4f2ec', wing: '#f0eee8', tail: '#f4f2ec', flap: 2.2, tips: '#1d1d1f' } },
+        { name: 'Little swifts', kind: 'swift', where: ['africa', 'southasia'], w: 1.4, look: { len: 11, color: '#2a2826', wing: '#24221f', tail: '#2a2826', flap: 16 } },
+        // South Asia
+        { name: 'House crow', kind: 'fly', where: ['southasia', 'seasia'], w: 2.4, look: { len: 24, color: '#1f2024', wing: '#1f2024', head: '#4f5054', tail: '#1f2024', flap: 5.5 } },
+        { name: 'Rose-ringed parakeets', kind: 'flock', where: ['southasia', 'europe'], w: 1.4, look: { len: 22, color: '#6cc04a', wing: '#4fa83a', tail: '#6cc04a', flap: 11 } },
+        // East and Southeast Asia
+        { name: 'Large-billed crow', kind: 'fly', where: ['eastasia', 'northasia'], w: 2.2, look: { len: 28, color: '#1c1d22', wing: '#1c1d22', tail: '#1c1d22', flap: 5 } },
+        { name: 'Azure-winged magpie', kind: 'fly', where: ['eastasia'], w: 1.2, look: { len: 24, color: '#c9c4bc', wing: '#7fa6d6', head: '#1c1d22', tail: '#7fa6d6', flap: 7 } },
+        { name: 'Tree sparrows', kind: 'flock', where: ['eastasia', 'seasia'], w: 1.4, look: { len: 12, color: '#8a6a4a', wing: '#6c513a', head: '#7a3e2a', tail: '#6c513a', flap: 13 } },
+        { name: 'Brahminy kite', kind: 'glide', where: ['seasia', 'southasia', 'australia'], w: 1.4, look: { len: 34, color: '#9a4a28', wing: '#8a3e22', head: '#f2efe6', tail: '#9a4a28', flap: 2.2 } },
+        { name: 'House swifts', kind: 'swift', where: ['seasia', 'eastasia'], w: 1.6, look: { len: 11, color: '#2a2826', wing: '#24221f', tail: '#2a2826', flap: 16 } },
+        // Australia and New Zealand (southern months)
+        { name: 'Sulphur-crested cockatoos', kind: 'flock', where: ['australia'], w: 1.8, look: { len: 30, color: '#f6f5ef', wing: '#f1f0e9', head: '#f6f5ef', crest: true, tail: '#f1f0e9', flap: 5 } },
+        { name: 'Galahs', kind: 'flock', where: ['australia'], w: 1.6, look: { len: 24, color: '#d8768a', wing: '#9a9a9e', head: '#f0c6cf', tail: '#9a9a9e', flap: 7 } },
+        { name: 'Rainbow lorikeets', kind: 'flock', where: ['australia'], w: 1.4, look: { len: 18, color: '#3aa23a', wing: '#2f8a33', head: '#3a5ac8', tail: '#3aa23a', flap: 12, patch: '#f08a2a' } },
+        { name: 'Australian magpie', kind: 'fly', where: ['australia'], w: 1.6, look: { len: 26, color: '#1d1d22', wing: '#1d1d22', head: '#1d1d22', tail: '#f2f0ea', flap: 5, patch: '#f2f0ea' } },
+        { name: 'Wedge-tailed eagle', kind: 'glide', where: ['australia'], w: 0.8, look: { len: 46, color: '#2e241d', wing: '#2a211b', head: '#5a4534', tail: '#2e241d', flap: 1.5, wedge: true } },
+        { name: 'Straw-necked ibis', kind: 'vee', where: ['australia'], w: 0.9, look: { len: 34, color: '#2a2e2a', wing: '#2e3a34', head: '#1d1d22', tail: '#f2f0ea', flap: 3.2 } },
+        { name: 'Tūī', kind: 'fly', where: ['nz'], w: 1.6, look: { len: 20, color: '#22303a', wing: '#1f3a36', tail: '#22303a', flap: 8, patch: '#f6f6f2' } },
+        { name: 'Kererū', kind: 'fly', where: ['nz'], w: 1.4, look: { len: 28, color: '#4f7a4a', wing: '#4b6f5a', head: '#4f7a4a', tail: '#3e5b46', flap: 4 } },
+        { name: 'Swamp harrier', kind: 'glide', where: ['nz', 'australia'], w: 1.2, look: { len: 36, color: '#6b5440', wing: '#5f4a38', head: '#7a6048', tail: '#7a6048', flap: 2 } },
+        // Hawaii
+        { name: 'Pacific golden-plovers', kind: 'flock', where: ['hawaii'], w: 1.6, months: [8, 9, 10, 11, 12, 1, 2, 3, 4], look: { len: 18, color: '#8a7a52', wing: '#6c5f42', tail: '#6c5f42', flap: 10 } },
+        { name: 'White-tailed tropicbird', kind: 'glide', where: ['hawaii'], w: 1.2, look: { len: 30, color: '#f6f6f2', wing: '#f1f1ec', tail: '#f6f6f2', flap: 3, tips: '#1d1d1f' } },
+        { name: 'Nēnē', kind: 'fly', where: ['hawaii'], w: 1, look: { len: 28, color: '#8a7f6a', wing: '#6f6553', head: '#1d1d1f', tail: '#1d1d1f', flap: 3.6 } },
+
+        // Night
+        { name: 'Great horned owl', kind: 'owl', where: ['westna', 'eastna', 'boreal', 'mexico', 'southam'], w: 1, look: { len: 30, color: '#6a5642', wing: '#5c4a38', head: '#6a5642', tail: '#5c4a38', flap: 2.4 } },
+        { name: 'Tawny owl', kind: 'owl', where: ['europe', 'northeur'], w: 1, look: { len: 26, color: '#7a5a3e', wing: '#6a4e36', head: '#7a5a3e', tail: '#6a4e36', flap: 2.6 } },
+        { name: 'Barn owl', kind: 'owl', where: ['africa', 'southasia', 'seasia', 'eastasia', 'australia', 'westna'], w: 0.8, look: { len: 26, color: '#e9dcc6', wing: '#cfae7c', head: '#f2ece0', tail: '#cfae7c', flap: 2.6 } },
+        { name: 'Morepork', kind: 'owl', where: ['nz'], w: 1, look: { len: 20, color: '#5a4434', wing: '#4c3a2c', head: '#5a4434', tail: '#4c3a2c', flap: 3 } },
+        { name: 'Big brown bats', kind: 'bat', where: ['westna', 'eastna', 'mexico'], w: 1.4, months: WARM_N, look: { len: 12, color: '#3a2e26' } },
+        { name: 'Pipistrelle bats', kind: 'bat', where: ['europe', 'africa', 'eastasia'], w: 1.4, months: WARM_N, look: { len: 9, color: '#3a2e26' } },
+        { name: 'Flying fox', kind: 'bat', where: ['southasia', 'seasia', 'australia'], w: 1.2, look: { len: 30, color: '#2e2420', flap: 2.4, big: true } },
+        { name: 'Hawaiian hoary bat', kind: 'bat', where: ['hawaii'], w: 1, look: { len: 11, color: '#5a4a3e' } },
+        { name: 'Gulls', kind: 'glide', where: ['*'], w: 0.4, look: { len: 28, color: '#f4f4f2', wing: '#b9c0c6', tail: '#f4f4f2', flap: 3, tips: '#1d1d1f' } }
+    ];
+
+    const SOUTH = ['australia', 'nz', 'southam'];
+    function visitorsFor(p, night) {
+        const region = regionOf(p);
+        let month = new Date().getMonth() + 1;
+        // Southern places: the bird months in this list are northern, so shift by half a year
+        if (p.lat < 0 && !SOUTH.includes(region)) month = ((month + 5) % 12) + 1;
+        const nightKinds = ['owl', 'bat'];
+        return VISITORS.filter(v => (v.where.includes(region) || (v.where[0] === '*' && Math.abs(p.lat) < 65)) &&
+            (!v.months || v.months.includes(month)) &&
+            (night ? nightKinds.includes(v.kind) : !nightKinds.includes(v.kind)));
+    }
+
+    function pickVisitor(list) {
+        const total = list.reduce((a, v) => a + v.w, 0);
+        let r = Math.random() * total;
+        for (const v of list) { r -= v.w; if (r <= 0) return v; }
+        return list[list.length - 1];
+    }
+
+    let nightNow = false;
+    function C(h) {
+        const c = hex(h);
+        if (!look) return h;
+        // Darker at night, and dimmed toward the haze in thick air
+        let out = nightNow ? mix(c, [26, 34, 52], 0.6) : c;
+        if (look.f > 0.3) out = mix(out, look.bottom, (look.f - 0.3) * 0.6);
+        return rgb(out);
+    }
+
+    let visitor = null;
+    let visitorTimer = null;
+    const forced = params.get('visit');
+
+    function scheduleVisitor(first) {
+        clearTimeout(visitorTimer);
+        if (reduceMotion) return;
+        // Fewer birds about in bad air, none when it's hazardous
+        const aqi = reading ? reading.aqi : 20;
+        if (aqi > 300 && !forced) return;
+        const slow = 1 + Math.max(0, aqi - 100) / 40;
+        const wait = forced ? 1500 : (first ? 12000 + Math.random() * 18000 : 45000 + Math.random() * 90000) * slow;
+        visitorTimer = setTimeout(startVisitor, wait);
+    }
+
+    function startVisitor() {
+        if (document.visibilityState !== 'visible' || !look || $('scrim').classList.contains('open') || !W) { scheduleVisitor(); return; }
+        nightNow = look.sun.alt < -4;
+        const p = place || DEFAULT_PLACE;
+        let list = visitorsFor(p, nightNow);
+        if (forced && forced !== 'any') list = VISITORS.filter(v => v.name.toLowerCase().includes(forced.toLowerCase()));
+        if (!list.length) { scheduleVisitor(); return; }
+        const sp = pickVisitor(list);
+        const k = Math.min(1.3, Math.max(0.85, Math.min(W, 700) / 390));
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        const v = { sp, k, dir, t0: null, seed: Math.random() * 1000 };
+        const L = sp.look;
+        const speeds = { fly: 70, glide: 46, flock: 85, vee: 55, swift: 150, owl: 52, bat: 60 };
+        v.speed = speeds[sp.kind] * k * (0.85 + Math.random() * 0.3);
+        v.margin = (L.len * 3 + 80) * k;
+        v.travel = W + v.margin * 2;
+        const lo = Math.max(230, H * 0.27), hi = H * 0.5;
+        v.y = lo + Math.random() * Math.max(10, hi - lo);
+        if (sp.kind === 'flock') v.flock = Array.from({ length: (sp.many ? 14 : 4) + Math.floor(Math.random() * (sp.many ? 14 : 4)) }, () => ({ dx: Math.random() * (sp.many ? 140 : 60) - (sp.many ? 70 : 30), dy: Math.random() * (sp.many ? 50 : 26) - (sp.many ? 25 : 13), ph: Math.random() * 6 }));
+        if (sp.kind === 'vee') {
+            const n = 5 + Math.floor(Math.random() * 8);
+            v.flock = Array.from({ length: n }, (_, i) => {
+                const rank = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
+                return { dx: -rank * 22, dy: side * rank * 13, ph: Math.random() * 6 };
+            });
+            v.y = lo * 0.85 + Math.random() * (hi - lo) * 0.5;
+        }
+        if (sp.pair) v.flock = [{ dx: 0, dy: 0, ph: 0 }, { dx: -30, dy: 8, ph: 1.4 }];
+        if (sp.kind === 'swift' || sp.kind === 'bat') v.flock = Array.from({ length: sp.look.big ? 2 + Math.floor(Math.random() * 3) : 1 + Math.floor(Math.random() * 3) }, () => ({ dx: Math.random() * 80 - 40, dy: Math.random() * 50 - 25, ph: Math.random() * 6 }));
+        v.duration = v.travel / v.speed;
+        visitor = v;
+        kick();
+    }
+
+    function drawVisitor(t) {
+        const v = visitor;
+        if (v.t0 == null) v.t0 = t;
+        const s = (t - v.t0) / 1000;
+        if (s > v.duration) { visitor = null; scheduleVisitor(); return; }
+        const sp = v.sp, L = sp.look, k = v.k;
+        const d = s * v.speed;
+        const x = v.dir > 0 ? -v.margin + d : W + v.margin - d;
+        const y = v.y + Math.sin(s * 0.7 + v.seed) * 9 + Math.sin(s * 1.9 + v.seed) * 3;
+        const g = ctx;
+        g.save();
+        g.translate(x, y);
+        g.scale(v.dir * k * 1.3, k * 1.3);
+        const one = (b, flapAt) => {
+            g.save();
+            g.translate(b ? b.dx : 0, b ? b.dy : 0);
+            flapAt();
+            g.restore();
+        };
+        if (sp.kind === 'bat') {
+            for (const b of v.flock) one({ dx: b.dx + Math.sin(s * 3.1 + b.ph) * 14, dy: b.dy + Math.sin(s * 4.3 + b.ph) * 10 }, () => drawBat(g, L, s * (L.flap || 12) + b.ph));
+        } else if (sp.kind === 'swift') {
+            for (const b of v.flock) one({ dx: b.dx + Math.sin(s * 1.7 + b.ph) * 30, dy: b.dy + Math.sin(s * 2.6 + b.ph) * 22 }, () => drawBird(g, L, Math.sin(s * 1.3 + b.ph) > -0.3 ? s * L.flap + b.ph : 0.4));
+        } else if (v.flock) {
+            for (const b of v.flock) one({ dx: b.dx, dy: b.dy + Math.sin(s * 2 + b.ph) * (sp.kind === 'vee' ? 1.5 : 4) }, () => {
+                const burst = sp.kind !== 'flock' || Math.sin(s * 2.2 + b.ph) > -0.2;
+                drawBird(g, L, burst ? s * L.flap + b.ph : 1.2);
+            });
+        } else if (sp.kind === 'glide' || sp.kind === 'owl') {
+            const beat = Math.sin(s * 0.35 + v.seed) > 0.75 || sp.kind === 'owl' && Math.sin(s * 0.9 + v.seed) > 0.3;
+            drawBird(g, L, beat ? s * L.flap * 2 : 0.35, true);
+        } else {
+            drawBird(g, L, s * L.flap + v.seed);
+        }
+        g.restore();
+        caption(v, x, y + 30 * k + (v.flock && sp.kind !== 'swift' ? 16 : 0), s);
+    }
+
+    function caption(v, x, y, s) {
+        const a = Math.max(0, Math.min(1, s / 1.2, (v.duration - s) / 1.2)) * 0.6;
+        if (a <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.font = '12px "Lumios Typewriter", Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = luma(look.bottom) < 0.45 || nightNow ? '#ece6de' : '#3b4655';
+        ctx.fillText(v.sp.name, Math.max(70, Math.min(W - 70, x)), y);
+        ctx.restore();
+    }
+
+    function ell(g, x, y, rx, ry, rot, color) {
+        g.fillStyle = C(color);
+        g.beginPath();
+        g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot || 0, 0, Math.PI * 2);
+        g.fill();
+    }
+
+    // A bird side-on, facing right, wings beating with phase
+    function drawBird(g, L, phase, broad) {
+        const n = L.len;
+        const lift = Math.sin(phase);
+        const span = n * (broad ? 1.15 : 0.9);
+        g.fillStyle = C(L.wing);
+        g.globalAlpha = 0.7;
+        g.beginPath();
+        g.moveTo(n * 0.12, -n * 0.06);
+        g.quadraticCurveTo(-n * 0.05, -n * 0.1 - lift * span * 0.5, -n * 0.15, -lift * span * 0.75 - n * 0.05);
+        g.quadraticCurveTo(-n * 0.2, -n * 0.05, -n * 0.22, 0);
+        g.fill();
+        g.globalAlpha = 1;
+        g.fillStyle = C(L.tail);
+        g.beginPath();
+        g.moveTo(-n * 0.3, -n * 0.04);
+        if (L.wedge) { g.lineTo(-n * 0.72, -n * 0.12); g.lineTo(-n * 0.8, 0); g.lineTo(-n * 0.72, n * 0.1); }
+        else { g.lineTo(-n * 0.72, -n * 0.08); g.lineTo(-n * 0.72, n * 0.08); }
+        g.closePath();
+        g.fill();
+        ell(g, 0, 0, n * 0.4, n * 0.14, 0, L.color);
+        ell(g, n * 0.4, -n * 0.05, n * 0.13, n * 0.12, 0, L.head || L.color);
+        if (L.cap) ell(g, n * 0.37, -n * 0.11, n * 0.11, n * 0.06, 0, L.cap);
+        if (L.crest) {
+            g.fillStyle = C(L.head || L.color);
+            g.beginPath();
+            g.moveTo(n * 0.36, -n * 0.12); g.lineTo(n * 0.26, -n * 0.32); g.lineTo(n * 0.46, -n * 0.14);
+            g.fill();
+        }
+        g.fillStyle = C('#2b2b2b');
+        g.beginPath();
+        g.moveTo(n * 0.5, -n * 0.08); g.lineTo(n * 0.62, -n * 0.03); g.lineTo(n * 0.5, 0);
+        g.fill();
+        g.fillStyle = C(L.wing);
+        g.beginPath();
+        g.moveTo(n * 0.15, -n * 0.04);
+        const tipX = -n * 0.1, tipY = -lift * span * 0.85 - n * 0.02;
+        g.quadraticCurveTo(n * 0.02, -n * 0.06 - lift * span * 0.55, tipX, tipY);
+        g.quadraticCurveTo(-n * 0.18, -n * 0.02, -n * 0.2, n * 0.02);
+        g.fill();
+        if (L.tips) ell(g, tipX + n * 0.02, tipY, n * 0.06, n * 0.04, 0, L.tips);
+        if (L.patch) ell(g, -n * 0.05, -lift * span * 0.35, n * 0.07, n * 0.035, -lift * 0.9, L.patch);
+    }
+
+    // A bat, fluttering
+    function drawBat(g, L, phase) {
+        const n = L.len;
+        const lift = Math.sin(phase);
+        g.fillStyle = C(L.color);
+        for (const side of [-1, 1]) {
+            g.beginPath();
+            g.moveTo(0, 0);
+            const tipY = side * 0 - lift * n * 0.9 * (side < 0 ? 0.8 : 1);
+            g.lineTo(-n * 0.25, tipY - n * 0.1);
+            g.quadraticCurveTo(-n * 0.5, tipY * 0.6, -n * 0.75, tipY * 0.3 + n * 0.1);
+            g.quadraticCurveTo(-n * 0.45, n * 0.05, -n * 0.15, n * 0.1);
+            g.closePath();
+            g.globalAlpha = side < 0 ? 0.7 : 1;
+            g.fill();
+        }
+        g.globalAlpha = 1;
+        ell(g, 0, 0, n * 0.3, n * 0.12, 0, L.color);
+        ell(g, n * 0.28, -n * 0.04, n * 0.1, n * 0.09, 0, L.color);
+    }
+
+    // ---------- details ----------
+
+    function openSheet(id) {
+        closeSheets();
+        $(id).classList.add('open');
+        $('scrim').classList.add('open');
+    }
+
+    function closeSheets() {
+        document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
+        $('scrim').classList.remove('open');
+    }
+
+    function fillDetails() {
+        const r = reading;
+        const p = place || DEFAULT_PLACE;
+        $('detailTitle').textContent = p.name;
+        const m = $('meaning');
+        if (r) {
+            m.textContent = MEANING[r.cat];
+            m.style.borderLeftColor = CATS[r.cat].dot;
+        } else m.textContent = '';
+        const rows = [];
+        const c = (model && model.current) || {};
+        if (r) {
+            rows.push(['Air quality index', `${r.aqi}, ${CATS[r.cat].short}`]);
+            if (r.how === 'measured') {
+                const mm = r.measured;
+                if (mm.pm) rows.push(['Particles measured at', `${mm.pm.name}, ${distanceWords(mm.pm.km)}`]);
+                if (mm.pm && mm.pm.pm25 != null) rows.push(['PM2.5, last hour', `${mm.pm.pm25} µg/m³`]);
+                if (mm.pm) rows.push(['Particle index', `${Math.round(mm.pm.aqi)} at ${clock(mm.pm.t)}`]);
+                if (mm.ozone) rows.push([mm.pm && mm.ozone.name === mm.pm.name ? 'Ozone index' : `Ozone at ${mm.ozone.name}`, `${Math.round(mm.ozone.aqi)}${mm.ozone.ozone != null ? ` (${mm.ozone.ozone} ppb)` : ''}`]);
+                if (r.model != null) rows.push(['The model’s estimate', `${r.model}`]);
+            } else {
+                if (c.pm2_5 != null) rows.push(['PM2.5 (estimated)', `${Math.round(c.pm2_5 * 10) / 10} µg/m³`]);
+                if (c.ozone != null) rows.push(['Ozone (estimated)', `${Math.round(c.ozone)} µg/m³`]);
+                if (c.nitrogen_dioxide != null && c.us_aqi_nitrogen_dioxide >= 51) rows.push(['Nitrogen dioxide', `${Math.round(c.nitrogen_dioxide)} µg/m³`]);
+                if (c.dust != null && c.dust >= 20) rows.push(['Desert dust', `${Math.round(c.dust)} µg/m³`]);
+                if (c.european_aqi != null && ['europe', 'northeur'].includes(regionOf(p))) rows.push(['European air index', `${Math.round(c.european_aqi)}`]);
+            }
+            const main = { pm: 'Fine particles (smoke, soot, dust)', ozone: 'Ozone', no2: 'Nitrogen dioxide' }[r.driver];
+            if (main && r.aqi > 50) rows.push(['Mostly', main]);
+        }
+        if (wind) rows.push(['Wind', `${imperial ? Math.round(wind.speed / 1.609) + ' mph' : Math.round(wind.speed) + ' km/h'} from the ${compass(wind.from)}`]);
+        if (c.uv_index != null && look && look.sun.alt > 5) rows.push(['UV index', `${Math.round(c.uv_index)}`]);
+        const dl = $('facts');
+        dl.innerHTML = '';
+        for (const [kk, vv] of rows) {
+            const dt = document.createElement('dt'); dt.textContent = kk;
+            const dd = document.createElement('dd'); dd.textContent = vv;
+            dl.append(dt, dd);
+        }
+        drawChart();
+
+        const sc = $('scale');
+        sc.innerHTML = '';
+        CATS.forEach((cat, i) => {
+            const a = document.createElement('span');
+            a.innerHTML = `<i style="background:${cat.dot}"></i>${i ? CATS[i - 1].max + 1 : 0}${cat.max === Infinity ? '+' : '–' + cat.max}`;
+            const b = document.createElement('span');
+            b.textContent = cat.name;
+            if (r && r.cat === i) { a.className = 'now'; b.className = 'now'; }
+            sc.append(a, b);
+        });
+
+        let about = '';
+        if (r && r.how === 'measured') about += 'The reading is EPA AirNow’s latest hourly value from the nearest monitors (particles and ozone), not yet fully checked. ';
+        about += 'The model is CAMS, from the EU’s Copernicus service, through Open-Meteo: it covers the whole world on a coarse grid (about 45 km, 11 km in Europe) and can miss smoke close to a fire. ';
+        about += 'The index is the US Air Quality Index. The forecast line is the model’s, nudged toward what’s measured now.';
+        $('about').textContent = about;
+    }
+
+    function compass(deg) {
+        return ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+    }
+
+    function drawChart() {
+        const svg = $('chart');
+        svg.innerHTML = '';
+        const now = Date.now() / 1000;
+        const past = airnow && !airnow.none ? airnow.series : (model ? model.hourly.filter(h => h.t <= now) : []);
+        const future = forecastHours();
+        if (!past.length && !future.length) return;
+        const w = svg.clientWidth || 320, h = svg.clientHeight || 180;
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const t0 = now - 24 * 3600, t1 = now + 72 * 3600;
+        const all = [...past, ...future].map(x => x.aqi);
+        const top = Math.max(100, ...all) * 1.08;
+        const pad = { l: 4, r: 4, t: 6, b: 20 };
+        const X = t => pad.l + (w - pad.l - pad.r) * (t - t0) / (t1 - t0);
+        const Y = v => pad.t + (h - pad.t - pad.b) * (1 - Math.min(v, top) / top);
+        const ns = 'http://www.w3.org/2000/svg';
+        const el = (name, attrs) => { const e = document.createElementNS(ns, name); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.append(e); return e; };
+        // Category bands
+        let lo = 0;
+        for (const cat of CATS) {
+            const hi = Math.min(cat.max, top);
+            if (lo >= top) break;
+            el('rect', { x: pad.l, width: w - pad.l - pad.r, y: Y(hi), height: Y(lo) - Y(hi), fill: cat.dot, 'fill-opacity': 0.13 });
+            lo = cat.max;
+        }
+        el('line', { x1: X(now), x2: X(now), y1: pad.t, y2: h - pad.b, stroke: '#2b3440', 'stroke-opacity': 0.35, 'stroke-dasharray': '2 3' });
+        // Day labels at local midnight
+        const off = model ? model.offset : 0;
+        let day = Math.ceil((t0 + off) / 86400) * 86400 - off;
+        for (; day < t1; day += 86400) {
+            el('line', { x1: X(day), x2: X(day), y1: h - pad.b, y2: h - pad.b + 4, stroke: '#9aa6b4' });
+            const label = el('text', { x: X(day) + 3, y: h - 5, 'font-size': 11, fill: '#5b6878' });
+            label.textContent = new Date((day + off) * 1000).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+        }
+        const line = (pts, attrs) => {
+            let d = '';
+            for (const p of pts) { if (p.t < t0 || p.t > t1) continue; d += (d ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.aqi).toFixed(1); }
+            if (d) el('path', Object.assign({ d, fill: 'none', 'stroke-linejoin': 'round' }, attrs));
+        };
+        line(past, { stroke: '#2b3440', 'stroke-width': 2 });
+        line(future, { stroke: '#5b6878', 'stroke-width': 1.6, 'stroke-dasharray': '4 4' });
+        if (reading) el('circle', { cx: X(now), cy: Y(reading.aqi), r: 3.5, fill: '#2b3440' });
+        $('key').innerHTML = `<span style="border-top: 2px solid #2b3440"></span>${airnow && !airnow.none ? 'measured' : 'model'}, last day &nbsp; <span style="border-top: 2px dashed #5b6878"></span>forecast`;
+    }
+
+    // ---------- the place picker ----------
+
+    const results = new Map(); // query -> places, or null if the search failed
+    let searchTimer = null;
+
+    function recent() { return store.get('air-recent') || [DEFAULT_PLACE]; }
+    function remember(p) {
+        if (p.here) return;
+        const list = recent().filter(q => kmBetween(q, p) > 2);
+        list.unshift({ name: p.name, where: p.where, lat: p.lat, lon: p.lon, elevation: p.elevation, country: p.country });
+        store.set('air-recent', list.slice(0, 10));
+    }
+
+    function placeButton(p, onPick) {
+        const b = document.createElement('button');
+        if (place && !place.here && !p.here && kmBetween(place, p) < 2) b.className = 'current';
+        const name = document.createElement('span'); name.className = 'name'; name.textContent = p.name;
+        const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = p.where || '';
+        b.append(name, meta);
+        b.addEventListener('click', () => { closeSheets(); (onPick || choose)(p); });
+        return b;
+    }
+
+    function hint(text, cls) {
+        const el = document.createElement('p');
+        el.className = cls || 'hint';
+        el.textContent = text;
+        return el;
+    }
+
+    function renderList() {
+        const list = $('list');
+        list.innerHTML = '';
+        const text = $('search').value.trim();
+        if (!text) {
+            list.append(hint('Recent', 'section'));
+            for (const p of recent()) list.append(placeButton(p));
+            return;
+        }
+        if (text.length < 2) return;
+        const key = text.toLowerCase();
+        if (!results.has(key)) {
+            list.append(hint('Looking…'));
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(async () => {
+                try {
+                    const raw = await getJSON(`${GEO_API}?name=${encodeURIComponent(text)}&count=12&language=en&format=json`, 'The place search');
+                    results.set(key, (raw.results || []).map(r => ({
+                        name: r.name,
+                        where: [r.admin1, r.country_code === 'US' ? '' : r.country].filter(Boolean).join(', '),
+                        lat: r.latitude, lon: r.longitude, elevation: r.elevation, country: r.country_code
+                    })));
+                } catch (e) {
+                    results.set(key, null);
+                    setTimeout(() => results.delete(key), 20000);
+                }
+                if ($('search').value.trim().toLowerCase() === key) renderList();
+            }, 350);
+            return;
+        }
+        const found = results.get(key);
+        if (found === null) { list.append(hint('The place search couldn’t be reached just now.')); return; }
+        if (!found.length) { list.append(hint('Nothing by that name. Try a nearby town or city.')); return; }
+        for (const p of found) list.append(placeButton(p));
+    }
+
+    // Where you are: found again each time the app opens, so it follows you
+    function locate() {
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) { reject(new Error('no location')); return; }
+            navigator.geolocation.getCurrentPosition(
+                pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+                reject,
+                { maximumAge: 20 * 60000, timeout: 15000, enableHighAccuracy: false }
+            );
+        });
+    }
+
+    async function nameFor(pt) {
+        try {
+            const raw = await getJSON(`${REVERSE_API}?lat=${pt.lat.toFixed(4)}&lon=${pt.lon.toFixed(4)}&lang=en`, 'The place search');
+            const pr = ((raw.features || [])[0] || {}).properties || {};
+            return { name: pr.city || pr.town || pr.village || pr.district || pr.county || pr.name || 'Where you are', where: pr.countrycode === 'US' ? (pr.state || '') : [pr.state, pr.country].filter(Boolean).join(', '), country: pr.countrycode };
+        } catch (e) {
+            return { name: 'Where you are', where: '' };
+        }
+    }
+
+    async function followMe(quiet) {
+        const btn = $('nearMe');
+        btn.textContent = 'Finding…';
+        try {
+            const pt = await locate();
+            const same = place && place.here && kmBetween(place, pt) < 3;
+            const named = same ? place : Object.assign({ here: true }, pt, await nameFor(pt));
+            named.lat = pt.lat; named.lon = pt.lon; named.here = true;
+            btn.textContent = 'Where I am';
+            if (!same || !quiet) await choose(named);
+            else load(true);
+        } catch (e) {
+            btn.textContent = 'Where I am';
+            if (!quiet) { $('list').prepend(hint('Couldn’t get your location. Check that location is allowed for this app.')); }
+            else if (place) load(true);
+        }
+    }
+
+    // ---------- loading ----------
+
+    let loadToken = 0;
+
+    function placeFromHash() {
+        const h = decodeURIComponent(location.hash.slice(1));
+        if (h === 'here') return { here: true };
+        const m = h.match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:\/(.+))?$/);
+        if (!m) return null;
+        const lat = +m[1], lon = +m[2];
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+        return { lat, lon, name: m[3] || null };
+    }
+
+    function hashFor(p) { return p.here ? '#here' : `#${p.lat.toFixed(4)},${p.lon.toFixed(4)}/${encodeURIComponent(p.name)}`; }
+
+    async function choose(p) {
+        place = p;
+        if (location.hash !== hashFor(p)) history.replaceState(null, '', hashFor(p));
+        store.set('air-place', p);
+        remember(p);
+        visitor = null;
+        await load(false);
+        scheduleVisitor(true);
+    }
+
+    async function load(quiet) {
+        const token = ++loadToken;
+        const p = place;
+        const key = 'air-last-' + placeKey(p);
+        if (!quiet) {
+            const cached = store.get(key);
+            model = cached && cached.model; airnow = cached && cached.airnow; wind = cached && cached.wind;
+            reading = buildReading();
+            document.body.classList.toggle('loading', !reading);
+            if (!reading) { $('note').textContent = ''; $('source').textContent = ''; }
+            renderText();
+            paint();
+        }
+        const [mo, an, wi] = await Promise.allSettled([loadModel(p), loadAirNow(p), loadWind(p)]);
+        if (token !== loadToken) return;
+        if (mo.status === 'fulfilled') model = mo.value;
+        if (an.status === 'fulfilled') airnow = an.value;
+        else if (!quiet) airnow = null; // couldn't reach AirNow: go by the model
+        if (wi.status === 'fulfilled' && wi.value) wind = wi.value;
+        if (wind && wind.elevation != null && place.elevation == null) place.elevation = wind.elevation;
+        const fresh = mo.status === 'fulfilled' || an.status === 'fulfilled';
+        if (fresh) store.set(key, { model, airnow, wind });
+        reading = buildReading();
+        document.body.classList.remove('loading');
+        if (!reading) {
+            $('aqi').textContent = '';
+            $('cat').textContent = '';
+            $('note').textContent = 'Couldn’t reach the air quality data just now. It loads when you’re back online.';
+            $('source').textContent = '';
+        } else {
+            renderText();
+            if (!fresh) $('source').textContent = 'Couldn’t reach the air data just now, so this is from the last time it loaded.';
+        }
+        paint();
+    }
+
+    // ---------- wiring ----------
+
+    $('placeBtn').addEventListener('click', e => { e.stopPropagation(); openSheet('picker'); renderList(); });
+    $('changePlace').addEventListener('click', () => { openSheet('picker'); renderList(); });
+    $('refresh').addEventListener('click', () => { closeSheets(); place.here ? followMe(true) : load(true); });
+    $('search').addEventListener('input', renderList);
+    $('nearMe').addEventListener('click', () => { closeSheets(); followMe(false); });
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+    $('scrim').addEventListener('click', closeSheets);
+    const showDetails = () => { if (reading) { fillDetails(); openSheet('details'); } };
+    canvas.addEventListener('click', showDetails);
+    $('aqi').addEventListener('click', showDetails);
+    $('alert').addEventListener('click', showDetails);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+
+    let resizeTimer;
+    window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(paint, 120); });
+    window.addEventListener('hashchange', () => {
+        const h = placeFromHash();
+        if (!h) return;
+        if (h.here) followMe(true);
+        else if (!place || kmBetween(place, h) > 0.5) choose({ name: h.name || 'This place', where: '', lat: h.lat, lon: h.lon });
+    });
+
+    // Coming back: AirNow posts hourly, and the sun moves
+    let lastCheck = Date.now();
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || !place) return;
+        paint();
+        if (visitor) kick();
+        if (Date.now() - lastCheck > 15 * 60000) { lastCheck = Date.now(); place.here ? followMe(true) : load(true); }
+    });
+    setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        if (Date.now() - lastCheck > 20 * 60000) { lastCheck = Date.now(); place.here ? followMe(true) : load(true); }
+        else paint();
+    }, 5 * 60000);
+
+    // Start: a place in the link, else the last place, else Medford
+    const fromHash = placeFromHash();
+    const saved = store.get('air-place');
+    if (fromHash && fromHash.here || (!fromHash && saved && saved.here)) {
+        place = saved && saved.here ? saved : Object.assign({ name: 'Where you are', where: '' }, DEFAULT_PLACE, { here: true, name: 'Where you are' });
+        load(false);
+        followMe(true);
+    } else if (fromHash) {
+        const known = recent().find(q => kmBetween(q, fromHash) < 1);
+        choose(known || { name: fromHash.name || 'This place', where: '', lat: fromHash.lat, lon: fromHash.lon });
+    } else {
+        choose(saved || DEFAULT_PLACE);
+    }
+    scheduleVisitor(true);
+
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+}
+</script>
+</body>
+</html>

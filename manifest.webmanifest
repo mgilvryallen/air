@@ -1,0 +1,27 @@
+{
+  "name": "Air",
+  "short_name": "Air",
+  "description": "The air quality where you are, drawn as haze over the hills: clear air is crisp and far-seeing, smoke closes in and turns the sun red, and a plain warning comes up when the air gets unhealthy. Pick any place in the world or follow your location; tap for the reading, the last day and the forecast.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#cfdbe6",
+  "theme_color": "#cfdbe6",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
